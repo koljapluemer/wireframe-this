@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__TITLE__ · wireframes</title>
+<style>
+  :root { --bg: #f2f1ee; --card: #fff; --line: #d9d7d2; --mute: #6b6860; --txt: #1b1a18; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 system-ui, sans-serif; background: var(--bg); color: var(--txt); }
+  header { position: sticky; top: 0; z-index: 2; display: flex; gap: 16px; align-items: center; flex-wrap: wrap;
+    padding: 10px 20px; background: rgba(242,241,238,.92); backdrop-filter: blur(6px); border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 15px; margin: 0 auto 0 0; font-weight: 600; }
+  header label { display: flex; gap: 6px; align-items: center; color: var(--mute); cursor: pointer; user-select: none; }
+  header select { font: inherit; }
+  main { display: grid; gap: 20px; padding: 20px; grid-template-columns: repeat(var(--cols, auto-fill), minmax(min(100%, var(--minw, 460px)), 1fr)); }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; display: flex; flex-direction: column; }
+  .card .hd { display: flex; align-items: baseline; gap: 10px; padding: 10px 14px 4px; }
+  .card h2 { font-size: 15px; margin: 0; }
+  .card .why { color: var(--mute); padding: 0 14px 10px; margin: 0; min-height: 1.45em; }
+  .card .tools { margin-left: auto; display: flex; gap: 4px; }
+  .card button, .ov button { font: 12px system-ui; border: 1px solid var(--line); background: #fff; border-radius: 4px; padding: 2px 8px; cursor: pointer; color: var(--mute); }
+  .card button:hover, .ov button:hover { color: var(--txt); border-color: var(--mute); }
+  .art { border-top: 1px solid var(--line); cursor: zoom-in; line-height: 0; }
+  .art svg { width: 100%; height: auto; display: block; }
+  .warn { color: #a3520a; font: 12px ui-monospace, monospace; padding: 6px 14px; border-top: 1px dashed var(--line); white-space: pre-wrap; }
+  body.noanno .anno { display: none; }
+  .ov { position: fixed; inset: 0; z-index: 5; background: rgba(30,28,25,.86); display: none; flex-direction: column; padding: 16px; gap: 10px; }
+  .ov.on { display: flex; }
+  .ov .bar { display: flex; gap: 12px; align-items: center; color: #eee; }
+  .ov .bar b { margin-right: auto; }
+  .ov .stage { flex: 1; min-height: 0; display: flex; justify-content: center; align-items: center; }
+  .ov .stage svg { max-width: 100%; max-height: 100%; width: auto; height: auto; background: #fff; border-radius: 4px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>__TITLE__</h1>
+  <label><input type="checkbox" id="anno" checked> annotations</label>
+  <label><input type="checkbox" id="sketch" checked> sketchy</label>
+  <label>columns <select id="cols"><option value="">auto</option><option>1</option><option>2</option><option>3</option><option>4</option></select></label>
+</header>
+<main id="grid"></main>
+<div class="ov" id="ov"><div class="bar"><b id="ovt"></b><span>← → to switch · Esc to close</span><button id="ovx">close</button></div><div class="stage" id="ovs"></div></div>
+<script>/*__WFJS__*/</script>
+<script>window.WF_SRC = __WFSRC__;</script>
+<script>
+(function () {
+  const src = window.WF_SRC;
+  const opts = WF.parse(src);
+  const grid = document.getElementById('grid'), ov = document.getElementById('ov');
+  let rendered = [], cur = -1;
+  const slug = (s) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'wireframe';
+
+  function draw() {
+    const sketch = document.getElementById('sketch').checked;
+    rendered = opts.map((o, i) => WF.render(o, i, { sketch }));
+    grid.innerHTML = '';
+    opts.forEach((o, i) => {
+      const r = rendered[i], el = document.createElement('section');
+      el.className = 'card';
+      el.innerHTML = `<div class="hd"><h2></h2><div class="tools"><button data-a="svg">SVG</button><button data-a="png">PNG</button></div></div><p class="why"></p><div class="art">${r.svg}</div>` +
+        (r.warn.length ? `<div class="warn"></div>` : '');
+      el.querySelector('h2').textContent = o.title;
+      el.querySelector('.why').textContent = o.why;
+      if (r.warn.length) el.querySelector('.warn').textContent = r.warn.join('\n');
+      el.querySelector('.art').onclick = () => open(i);
+      el.querySelector('[data-a=svg]').onclick = () => save(i, 'svg');
+      el.querySelector('[data-a=png]').onclick = () => save(i, 'png');
+      grid.appendChild(el);
+    });
+    if (cur >= 0) open(cur);
+  }
+
+  function exportSvg(i) {
+    let s = rendered[i].svg;
+    if (!document.getElementById('anno').checked) s = s.replace(/<g class="anno">[\s\S]*<\/g><\/svg>$/, '</svg>');
+    return s;
+  }
+  function dl(name, blob) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
+  function save(i, kind) {
+    const name = String.fromCharCode(97 + i) + '-' + slug(opts[i].title), s = exportSvg(i);
+    if (kind === 'svg') return dl(name + '.svg', new Blob([s], { type: 'image/svg+xml' }));
+    const img = new Image(), o = opts[i];
+    img.onload = () => {
+      const c = document.createElement('canvas'); c.width = o.w * 2; c.height = o.h * 2;
+      const g = c.getContext('2d'); g.scale(2, 2); g.drawImage(img, 0, 0, o.w, o.h);
+      c.toBlob((b) => dl(name + '.png', b));
+    };
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s);
+  }
+
+  function open(i) {
+    cur = i; ov.classList.add('on');
+    document.getElementById('ovt').textContent = opts[i].title + (opts[i].why ? ' — ' + opts[i].why : '');
+    document.getElementById('ovs').innerHTML = rendered[i].svg;
+  }
+  function close() { cur = -1; ov.classList.remove('on'); }
+  document.getElementById('ovx').onclick = close;
+  ov.onclick = (e) => { if (e.target === ov || e.target.id === 'ovs') close(); };
+  addEventListener('keydown', (e) => {
+    if (cur < 0) return;
+    if (e.key === 'Escape') close();
+    if (e.key === 'ArrowRight') open((cur + 1) % opts.length);
+    if (e.key === 'ArrowLeft') open((cur - 1 + opts.length) % opts.length);
+  });
+  document.getElementById('anno').onchange = (e) => document.body.classList.toggle('noanno', !e.target.checked);
+  document.getElementById('sketch').onchange = draw;
+  document.getElementById('cols').onchange = (e) => {
+    grid.style.setProperty('--cols', e.target.value || 'auto-fill');
+    grid.style.setProperty('--minw', e.target.value ? '0px' : '460px');
+  };
+  draw();
+})();
+</script>
+</body>
+</html>

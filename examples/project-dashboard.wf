@@ -1,0 +1,48 @@
+# Project dashboard — 3 layout options
+canvas 1200x800
+
+=== A: Left rail | Classic sidebar nav, content-first, scales to many sections
+rect 0 0 220 800
+text 24 24 "Acme" h2
+nav 0 90 220 0 "Overview,Projects,Team,Reports,Settings" v
+avatar 24 730 44
+lorem 80 744 110 2
+input 250 20 420 40 "Search projects…" search
+btn 1050 20 120 40 "New project" primary
+text 250 90 "Overview" h1
+card 250 150 290 260 "Revenue"
+card 565 150 290 260 "Active users"
+card 880 150 290 260 "Churn"
+table 250 440 920 330 "Project,Owner,Status,Due" 7 4
+@r note 600 82 "cards collapse to a\ncarousel < 768px" -> 560 160
+@b note 1000 90 "primary CTA\nalways visible" -> 1100 62
+
+=== B: Top tabs | Wider canvas for data, nav is lightweight
+win 0 0 1200 800 "acme.app/overview" url
+text 24 52 "Acme" h2
+nav 140 44 600 40 "Overview,Projects,Team,Reports"
+avatar 1130 48 40
+hr 0 96 1200
+rect 24 120 1152 160 hatch
+text 600 200 "Hero KPI: $1.2M ARR" h1 c
+list 24 310 560 460 6 box
+rect 610 310 566 460
+pen 640 700 720 640 800 670 880 560 960 590 1040 480 1120 520
+text 630 330 "Activity this week" h3
+@r note 640 420 "chart is hover-\ninteractive" -> 760 650
+@b pen 600 300 600 780 dash
+
+=== C: Command center | Single column feed + floating command bar, minimal chrome
+ellipse 24 24 40 40
+text 76 34 "Acme" h3
+input 300 20 600 48 "⌘K  Search or run a command…" search
+para 300 110 600 2 sm
+card 300 170 600 180 noimg
+card 300 370 290 220 "Q3 roadmap"
+card 610 370 290 220 "Hiring"
+check 300 620 "Show archived"
+toggle 300 660 "Compact mode" on
+radio 520 620 "Mine" on
+radio 520 660 "Everyone"
+@r note 940 30 "⌘K opens palette\nfrom anywhere" -> 900 44
+@b note 940 400 "is a single column\ntoo narrow for\npower users?"

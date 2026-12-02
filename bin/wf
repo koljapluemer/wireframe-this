@@ -1,0 +1,88 @@
+#!/usr/bin/env node
+// wf — build a .wf wireframe file into a self-contained side-by-side HTML viewer.
+'use strict';
+const fs = require('fs'), path = require('path'), { spawn } = require('child_process');
+const ROOT = path.join(__dirname, '..');
+const WF = require(path.join(ROOT, 'render', 'wf.js'));
+
+const USAGE = `usage:
+  wf build <file.wf> [-o out.html] [--open] [--png]   build viewer HTML (prints warnings)
+  wf check <file.wf>                                  parse + validate only
+  wf watch <file.wf> [-o out.html] [--open]           rebuild on change (viewer auto-reloads)`;
+
+function args(argv) {
+  const a = { _: [], open: false, png: false, out: null };
+  for (let i = 0; i < argv.length; i++) {
+    const x = argv[i];
+    if (x === '--open') a.open = true;
+    else if (x === '--png') a.png = true;
+    else if (x === '-o' || x === '--out') a.out = argv[++i];
+    else a._.push(x);
+  }
+  return a;
+}
+
+function check(file) {
+  const src = fs.readFileSync(file, 'utf8'), opts = WF.parse(src);
+  let n = 0;
+  opts.forEach((o, i) => {
+    const { warn } = WF.render(o, i, { sketch: false });
+    warn.forEach((w) => { n++; console.log(`[${o.title}] ${w}`); });
+  });
+  return { src, opts, warnings: n };
+}
+
+function build(file, out, watch) {
+  const { src, opts, warnings } = check(file);
+  const tpl = fs.readFileSync(path.join(ROOT, 'render', 'viewer.html'), 'utf8');
+  const js = fs.readFileSync(path.join(ROOT, 'render', 'wf.js'), 'utf8');
+  const title = path.basename(file).replace(/\.wf$/, '');
+  const escHtml = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  let html = tpl
+    .split('__TITLE__').join(escHtml(title))
+    .replace('/*__WFJS__*/', () => js.replace(/<\/script/gi, '<\\/script'))
+    .replace('__WFSRC__', () => JSON.stringify(src).replace(/</g, '\\u003c'));
+  if (watch) {
+    const stamp = Date.now();
+    html = html.replace('</body>', () => `<script>window.WF_STAMP=${stamp};setInterval(()=>{const s=document.createElement('script');s.src='${path.basename(out)}.stamp.js?'+Date.now();s.onload=()=>{if(window.WF_NEW&&window.WF_NEW!==${stamp})location.reload();s.remove()};document.head.appendChild(s)},1000)</script></body>`);
+    fs.writeFileSync(out + '.stamp.js', `window.WF_NEW=${stamp};`);
+  }
+  fs.writeFileSync(out, html);
+  console.log(`${out}  (${opts.length} option${opts.length === 1 ? '' : 's'}: ${opts.map((o) => o.title).join(' | ')})${warnings ? `  ${warnings} warning(s)` : ''}`);
+  return opts;
+}
+
+function openFile(p) {
+  const cmd = process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'cmd' : 'xdg-open';
+  const argv = process.platform === 'win32' ? ['/c', 'start', '', p] : [p];
+  try { spawn(cmd, argv, { detached: true, stdio: 'ignore' }).unref(); } catch (e) { console.log('open manually: ' + p); }
+}
+
+function pngs(file, opts) {
+  // Optional: rasterize each option with rsvg-convert if present (lets an agent "see" its output).
+  const { execFileSync } = require('child_process');
+  const dir = file.replace(/\.wf$/, '') + '-png';
+  fs.mkdirSync(dir, { recursive: true });
+  opts.forEach((o, i) => {
+    const svgPath = path.join(dir, `${String.fromCharCode(97 + i)}.svg`);
+    fs.writeFileSync(svgPath, WF.render(o, i).svg);
+    try { execFileSync('rsvg-convert', ['-w', '900', '-o', svgPath.replace(/svg$/, 'png'), svgPath]); fs.unlinkSync(svgPath); }
+    catch (e) { /* keep the svg if rsvg-convert is missing */ }
+  });
+  console.log(`images: ${dir}/`);
+}
+
+const a = args(process.argv.slice(2)), [cmd, file] = a._;
+if (!cmd || !file || !['build', 'check', 'watch'].includes(cmd)) { console.log(USAGE); process.exit(cmd ? 1 : 0); }
+if (!fs.existsSync(file)) { console.error('no such file: ' + file); process.exit(1); }
+const out = a.out || file.replace(/\.wf$/, '') + '.html';
+
+if (cmd === 'check') process.exit(check(file).warnings ? 2 : 0);
+const opts = build(file, out, cmd === 'watch');
+if (a.png) pngs(file, opts);
+if (a.open) openFile(path.resolve(out));
+if (cmd === 'watch') {
+  console.log('watching… (Ctrl-C to stop)');
+  let t = null;
+  fs.watch(file, () => { clearTimeout(t); t = setTimeout(() => { try { build(file, out, true); } catch (e) { console.error(e.message); } }, 120); });
+}
